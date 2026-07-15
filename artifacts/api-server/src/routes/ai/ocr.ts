@@ -3,7 +3,7 @@ import {
   ExtractTextFromContentBody,
   ExtractTextFromContentResponse,
 } from "@workspace/api-zod";
-import { AI_MODELS, extractJson, openai } from "../../lib/ai";
+import { AI_MODELS, genAI, ocrResponseSchema, parseDataUri } from "../../lib/ai";
 
 const router: IRouter = Router();
 
@@ -31,15 +31,7 @@ Read every page/image provided and:
 5. Correct obvious OCR artifacts (broken characters, stray symbols) using context, without altering the actual meaning or content.
 6. Note anything you could not confidently read as a short warning string instead of guessing.
 
-Respond with ONLY a single valid JSON object (no markdown fences, no commentary) matching exactly this shape:
-{
-  "extractedText": string,       // the full transcribed text, in reading order
-  "detectedLanguage": "bn" | "en" | "mixed" | "unknown",
-  "containsMath": boolean,
-  "containsTable": boolean,
-  "containsDiagram": boolean,
-  "warnings": string[]           // empty array if nothing to flag
-}`;
+Return the extracted text, the detected language, and whether the content contains math, tables, or diagrams.`;
 }
 
 router.post("/ai/ocr", async (req, res) => {
@@ -59,42 +51,42 @@ router.post("/ai/ocr", async (req, res) => {
   }
 
   try {
-    const content: Array<Record<string, unknown>> = [
-      { type: "input_text", text: buildOcrPrompt(languageHint) },
+    const parts: Array<Record<string, unknown>> = [
+      { text: buildOcrPrompt(languageHint) },
     ];
 
     if (pdfBase64) {
-      content.push({
-        type: "input_file",
-        filename: "document.pdf",
-        file_data: pdfBase64.startsWith("data:")
-          ? pdfBase64
-          : `data:application/pdf;base64,${pdfBase64}`,
-      });
+      const { mimeType, data } = parseDataUri(pdfBase64, "application/pdf");
+      parts.push({ inlineData: { mimeType, data } });
     }
 
     for (const image of images ?? []) {
-      content.push({
-        type: "input_image",
-        image_url: image.startsWith("data:")
-          ? image
-          : `data:image/jpeg;base64,${image}`,
-      });
+      const { mimeType, data } = parseDataUri(image, "image/jpeg");
+      parts.push({ inlineData: { mimeType, data } });
     }
 
-    const response = await openai.responses.create({
+    const response = await genAI.models.generateContent({
       model: AI_MODELS.vision,
-      input: [{ role: "user", content }] as never,
+      contents: [{ role: "user", parts }],
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: ocrResponseSchema,
+      },
     });
 
-    const parsed = extractJson<{
+    const raw = response.text;
+    if (!raw) {
+      throw new Error("Empty response from AI provider");
+    }
+
+    const parsed = JSON.parse(raw) as {
       extractedText: string;
       detectedLanguage: "bn" | "en" | "mixed" | "unknown";
       containsMath: boolean;
       containsTable: boolean;
       containsDiagram: boolean;
       warnings: string[];
-    }>(response.output_text);
+    };
 
     const data = ExtractTextFromContentResponse.parse(parsed);
     res.json(data);

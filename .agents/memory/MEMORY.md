@@ -1,0 +1,1 @@
+- [Gemini model selection](gemini-model-selection.md) — pick the working model per-key by probing; current names in docs often 404 for a given key.

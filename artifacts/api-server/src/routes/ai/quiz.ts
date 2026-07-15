@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { GenerateQuizBody, GenerateQuizResponse } from "@workspace/api-zod";
-import { AI_MODELS, extractJson, openai } from "../../lib/ai";
+import { AI_MODELS, genAI, quizResponseSchema } from "../../lib/ai";
 
 const router: IRouter = Router();
 
@@ -38,23 +38,7 @@ Instructions:
 6. For every question, write a clear, detailed explanation of why the correct answer is correct (and briefly why the others are not), suitable for a student reviewing their mistake.
 7. For every question, include a confidenceScore between 0 and 1 reflecting how well-supported the question and its correct answer are by the source material (1 = fully explicit in the text, lower = requires more inference).
 8. Assign each question a difficulty of "easy", "medium", or "hard" reflecting its actual difficulty.
-9. Assign each question a short unique id string (e.g. "q1", "q2", ...).
-
-Respond with ONLY a single valid JSON object (no markdown fences, no commentary) matching exactly this shape:
-{
-  "questions": [
-    {
-      "id": string,
-      "question": string,
-      "options": [string, string, string, string],
-      "correctAnswerIndex": number,   // 0-3, index into options
-      "explanation": string,
-      "confidenceScore": number,      // 0-1
-      "difficulty": "easy" | "medium" | "hard"
-    }
-  ],
-  "detectedLanguage": "bn" | "en" | "mixed" | "unknown"
-}`;
+9. Assign each question a short unique id string (e.g. "q1", "q2", ...).`;
 }
 
 router.post("/ai/quiz", async (req, res) => {
@@ -68,24 +52,35 @@ router.post("/ai/quiz", async (req, res) => {
     parseResult.data;
 
   try {
-    const completion = await openai.chat.completions.create({
+    const response = await genAI.models.generateContent({
       model: AI_MODELS.text,
-      response_format: { type: "json_object" },
-      messages: [
+      contents: [
         {
           role: "user",
-          content: buildQuizPrompt(
-            sourceText,
-            questionCount,
-            difficulty,
-            language,
-          ),
+          parts: [
+            {
+              text: buildQuizPrompt(
+                sourceText,
+                questionCount,
+                difficulty,
+                language,
+              ),
+            },
+          ],
         },
       ],
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: quizResponseSchema,
+      },
     });
 
-    const raw = completion.choices[0]?.message?.content ?? "{}";
-    const parsed = extractJson<{
+    const raw = response.text;
+    if (!raw) {
+      throw new Error("Empty response from AI provider");
+    }
+
+    const parsed = JSON.parse(raw) as {
       questions: Array<{
         id: string;
         question: string;
@@ -96,7 +91,7 @@ router.post("/ai/quiz", async (req, res) => {
         difficulty: "easy" | "medium" | "hard";
       }>;
       detectedLanguage: "bn" | "en" | "mixed" | "unknown";
-    }>(raw);
+    };
 
     // Deduplicate near-identical questions defensively, even though the
     // prompt already asks the model to avoid duplicates.

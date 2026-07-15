@@ -1,0 +1,23 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+export const STORAGE_KEYS = {
+  themeMode: 'supriyo_quiz_theme_mode_v1',
+  language: 'supriyo_quiz_language_v1',
+  aiProvider: 'supriyo_quiz_ai_provider_v1',
+  history: 'supriyo_quiz_history_v1',
+  bookmarks: 'supriyo_quiz_bookmarks_v1',
+} as const;
+
+export async function readJson<T>(key: string, fallback: T): Promise<T> {
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function writeJson<T>(key: string, value: T): Promise<void> {
+  await AsyncStorage.setItem(key, JSON.stringify(value));
+}
