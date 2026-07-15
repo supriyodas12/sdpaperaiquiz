@@ -1,1 +1,2 @@
 - [Gemini model selection](gemini-model-selection.md) — pick the working model per-key by probing; current names in docs often 404 for a given key.
+- [EAS CLI is forbidden](eas-cli-forbidden.md) — never run/create eas.json; it can wipe the monorepo root package.json/lockfile if run at the wrong path.
