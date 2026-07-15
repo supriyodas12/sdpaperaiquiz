@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Supriyo AI Quiz",
-    "slug": "supriyo-ai-quiz",
+    "name": "Paper AI Quiz",
+    "slug": "paperaiquiz",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "supriyo-ai-quiz",
+    "scheme": "paperaiquiz",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
@@ -14,11 +14,14 @@
       "backgroundColor": "#090B12"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.paperaiquiz.app"
     },
-    "android": {},
+    "android": {
+      "package": "com.paperaiquiz.app"
+    },
     "web": {
-      "favicon": "./assets/images/icon.png"
+      "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
       [
