@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: ai
+    description: AI-powered OCR and quiz generation operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,75 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /ai/ocr:
+    post:
+      operationId: extractTextFromContent
+      tags: [ai]
+      summary: Extract text via OCR
+      description: >
+        Extracts Bangla and/or English text from one or more images, or from a
+        PDF document, using an AI vision model. Detects the presence of
+        mathematical equations, tables, and diagrams, and returns the
+        auto-detected language.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OcrInput"
+      responses:
+        "200":
+          description: Extraction succeeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OcrResult"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: AI provider error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /ai/quiz:
+    post:
+      operationId: generateQuiz
+      tags: [ai]
+      summary: Generate a multiple-choice quiz from source text
+      description: >
+        Analyzes the provided source text and generates deduplicated
+        multiple-choice questions with distractor options, explanations, and
+        confidence scores, tailored to the requested count and difficulty.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuizGenerationInput"
+      responses:
+        "200":
+          description: Generation succeeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuizGenerationResult"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: AI provider error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +104,125 @@ components:
           type: string
       required:
         - status
-
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+    OcrInput:
+      type: object
+      description: >
+        Provide either one or more base64-encoded images, or a single
+        base64-encoded PDF document.
+      properties:
+        images:
+          type: array
+          description: Base64 data URIs of images (e.g. from camera or gallery).
+          items:
+            type: string
+        pdfBase64:
+          type: ["string", "null"]
+          description: Base64 data URI of a PDF document.
+        languageHint:
+          type: string
+          description: Optional hint for the expected document language.
+          enum: [auto, bn, en, mixed]
+          default: auto
+      required:
+        - images
+    OcrResult:
+      type: object
+      properties:
+        extractedText:
+          type: string
+        detectedLanguage:
+          type: string
+          enum: [bn, en, mixed, unknown]
+        containsMath:
+          type: boolean
+        containsTable:
+          type: boolean
+        containsDiagram:
+          type: boolean
+        warnings:
+          type: array
+          items:
+            type: string
+      required:
+        - extractedText
+        - detectedLanguage
+        - containsMath
+        - containsTable
+        - containsDiagram
+        - warnings
+    QuizGenerationInput:
+      type: object
+      properties:
+        sourceText:
+          type: string
+          minLength: 1
+        questionCount:
+          type: integer
+          minimum: 1
+          maximum: 100
+        difficulty:
+          type: string
+          enum: [easy, medium, hard, mixed]
+        language:
+          type: string
+          description: Language to write questions in.
+          enum: [auto, bn, en]
+          default: auto
+      required:
+        - sourceText
+        - questionCount
+        - difficulty
+    QuizQuestion:
+      type: object
+      properties:
+        id:
+          type: string
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+          minItems: 4
+          maxItems: 4
+        correctAnswerIndex:
+          type: integer
+          minimum: 0
+          maximum: 3
+        explanation:
+          type: string
+        confidenceScore:
+          type: number
+          minimum: 0
+          maximum: 1
+        difficulty:
+          type: string
+          enum: [easy, medium, hard]
+      required:
+        - id
+        - question
+        - options
+        - correctAnswerIndex
+        - explanation
+        - confidenceScore
+        - difficulty
+    QuizGenerationResult:
+      type: object
+      properties:
+        questions:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuizQuestion"
+        detectedLanguage:
+          type: string
+          enum: [bn, en, mixed, unknown]
+      required:
+        - questions
+        - detectedLanguage
